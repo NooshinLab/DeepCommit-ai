@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepCommit</title>
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<link rel="icon" type="image/x-icon" href="/assets/icon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@800;900&display=swap" rel="stylesheet">
+<style>
+:root{ /* neon theme taken from the logo (dark by default) */
+  --g1:#e040fb; --g2:#6a3dff; --g3:#22e6ff;
+  --grad:linear-gradient(120deg,var(--g1),var(--g2) 50%,var(--g3));
+  --bg:#07061a; --panel:#100f2b; --panel2:#17163a; --line:#2b2a5e; --text:#eeeeff; --muted:#9a9bc9;
+  --accent:#8e7bff; --accent-weak:rgba(142,123,255,.16); --ok:#2ee6a8; --ok-weak:rgba(46,230,168,.12);
+  --warn:#ffc24a; --warn-weak:rgba(255,194,74,.12); --err:#ff6b8b; --err-weak:rgba(255,107,139,.13);
+  --ai:#d79bff; --on-accent:#ffffff;
+  --shadow:0 0 0 1px rgba(142,123,255,.06),0 8px 30px rgba(0,0,0,.45);
+  --glow:0 0 22px rgba(106,61,255,.45),0 0 44px rgba(34,230,255,.18);
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: light){
+  :root{--bg:#f3f1ff; --panel:#ffffff; --panel2:#f6f4ff; --line:#dcd7f7; --text:#1a1740; --muted:#6b6a96;
+  --accent:#6a3dff; --accent-weak:#ece8ff; --ok:#10996b; --ok-weak:#e0f7ee; --warn:#b36b00; --warn-weak:#fdf0d8;
+  --err:#d1315a; --err-weak:#fde6ec; --ai:#9333ea;
+  --shadow:0 1px 2px rgba(60,40,160,.06),0 8px 26px rgba(60,40,160,.09); --glow:0 4px 18px rgba(106,61,255,.28);}
+  a{color:var(--accent)}
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 420px at 85% -80px,rgba(224,64,251,.20),transparent 70%),radial-gradient(800px 400px at 5% -60px,rgba(34,230,255,.14),transparent 70%),var(--bg);background-attachment:fixed;color:var(--text);font-family:Vazirmatn,Tahoma,"Segoe UI",sans-serif;font-size:14.5px;line-height:1.7}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+ .logo{display:flex;align-items:center;gap:12px}
+.logo img{width:46px;height:46px;filter:drop-shadow(0 0 10px rgba(106,61,255,.65)) drop-shadow(0 0 18px rgba(34,230,255,.3))}
+.brand{display:flex;flex-direction:column;line-height:1.05}
+.brand b{font-family:"Orbitron","Segoe UI",sans-serif;font-weight:900;font-size:24px;letter-spacing:2px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 12px rgba(106,61,255,.45))}
+.brand span{font-size:11px;color:var(--muted);letter-spacing:.6px;margin-top:3px}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:99px;font-size:13px;font-weight:500;background:var(--panel2);border:1px solid var(--line)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.ok .dot{background:var(--ok)} .pill.work .dot{background:var(--accent);animation:pulse 1s infinite} .pill.bad .dot{background:var(--err)} .pill.rev .dot{background:var(--warn);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.spacer{flex:1}
+nav{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px}
+nav button{border:0;background:none;padding:6px 14px;border-radius:9px;cursor:pointer;color:var(--muted);font-weight:500}
+nav button.on{background:var(--accent-weak);color:var(--text);box-shadow:inset 0 -2px 0 var(--g1)}
+nav .badge{display:inline-block;min-width:8px;height:8px;border-radius:50%;background:var(--err);margin-inline-start:6px;vertical-align:middle}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.grid>*{min-width:0}
+.kv code{word-break:break-all}
+.card{background:linear-gradient(180deg,rgba(142,123,255,.06),transparent 90px),var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px}
+.card h2{margin:0 0 12px;font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.card h2 .sub{font-weight:400;color:var(--muted);font-size:12.5px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:30px 18px;text-align:center;transition:.15s;background:var(--panel2)}
+.drop.over{border-color:var(--accent);background:var(--accent-weak)}
+.drop .big{font-size:17px;font-weight:700;margin:6px 0 2px}
+.drop .icon{width:64px;height:64px;margin:0 auto;border-radius:16px;background:var(--accent-weak);display:grid;place-items:center}
+.drop .icon img{width:46px;height:46px;filter:drop-shadow(0 0 10px rgba(106,61,255,.6))}
+.muted{color:var(--muted)} .small{font-size:12.5px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);padding:7px 14px;border-radius:10px;cursor:pointer;font-weight:500;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--grad);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 4px 16px rgba(106,61,255,.35)}
+.btn.primary:hover{filter:brightness(1.12);box-shadow:var(--glow)}
+.btn.ghost{border-color:transparent;background:none;color:var(--muted)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.sm{padding:4px 10px;font-size:13px}
+label.chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.switch{position:relative;width:38px;height:22px;border-radius:99px;background:var(--line);transition:.2s;flex:none}
+.switch::after{content:"";position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+input:checked+.switch{background:var(--grad)} input:checked+.switch::after{right:19px}
+.hide{display:none!important}
+input.sw{display:none}
+.progress{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--accent-weak);display:flex;flex-direction:column;gap:6px}
+.bar{height:6px;border-radius:9px;background:rgba(127,127,127,.2);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--grad);border-radius:9px;transition:width .4s}
+.bar.indet i{width:35%!important;animation:ind 1.2s infinite ease-in-out}
+@keyframes ind{0%{transform:translateX(120%)}100%{transform:translateX(-320%)}}
+.log{height:340px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px}
+.log .l{display:flex;gap:8px;padding:3px 2px;border-bottom:1px solid transparent;align-items:flex-start}
+.log .t{color:var(--muted);font-family:var(--mono);font-size:11.5px;direction:ltr;flex:none;padding-top:2px}
+.log .m{white-space:pre-wrap;word-break:break-word;unicode-bidi:plaintext}
+.log .ok .m{color:var(--ok)} .log .warn .m{color:var(--warn)} .log .error .m{color:var(--err)} .log .ai .m{color:var(--ai)}
+.commit{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--panel2)}
+.commit .title{font-family:var(--mono);font-size:13px;font-weight:600;direction:ltr;text-align:left;unicode-bidi:plaintext}
+.commit .meta{display:flex;gap:10px;font-size:12px;color:var(--muted);direction:ltr;justify-content:flex-end;align-items:center}
+.commit pre{margin:6px 0 0;white-space:pre-wrap;font-family:var(--mono);font-size:12px;color:var(--muted);direction:ltr;text-align:left;unicode-bidi:plaintext;max-height:0;overflow:hidden;transition:max-height .25s}
+.commit.open pre{max-height:600px}
+.commit .hash{font-family:var(--mono);background:var(--accent-weak);color:var(--accent);padding:0 6px;border-radius:6px}
+a{color:var(--g3);text-decoration:none} a:hover{text-decoration:underline}
+.empty{color:var(--muted);text-align:center;padding:24px 0;font-size:13px}
+/* setup */
+.steps{display:flex;flex-direction:column;gap:10px}
+.step{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.step .st{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+.step.ok .st{background:var(--ok-weak);color:var(--ok);border-color:transparent}
+.step.bad .st{background:var(--err-weak);color:var(--err);border-color:transparent}
+.step.run .st{background:var(--accent-weak);color:var(--accent);border-color:transparent;animation:pulse 1s infinite}
+.step h3{margin:0;font-size:14.5px}
+.step p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.step .extra{grid-column:2 / 4;display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:200px}
+.field span{font-size:12.5px;color:var(--muted)}
+input[type=text],input[type=number],input[type=password],select,textarea{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:7px 10px;outline:none;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+.ltr{direction:ltr;text-align:left}
+.banner{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:14px;margin-bottom:16px}
+.banner.ok{background:var(--ok-weak);color:var(--ok)} .banner.bad{background:var(--warn-weak);color:var(--warn)}
+.banner b{font-size:15px}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+@media (max-width:700px){.settings{grid-template-columns:1fr}}
+.settings .full{grid-column:1/-1}
+.section-t{grid-column:1/-1;font-weight:700;margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}
+/* modal */
+.modal-bg{position:fixed;inset:0;background:rgba(10,12,18,.55);display:grid;place-items:center;padding:16px;z-index:50}
+.modal{background:var(--panel);border-radius:18px;max-width:760px;width:100%;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);max-height:92vh;overflow:auto}
+.modal textarea{font-family:var(--mono);font-size:13px;min-height:260px;direction:ltr;unicode-bidi:plaintext}
+.modal input{font-family:var(--mono);direction:ltr;unicode-bidi:plaintext}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:12px;font-size:13.5px;z-index:60;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.overlay{position:fixed;inset:0;background:rgba(91,91,214,.12);border:3px dashed var(--accent);z-index:40;display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--accent);pointer-events:none}
+.accwrap{position:relative}
+.menu{position:absolute;top:calc(100% + 6px);inset-inline-start:0;min-width:260px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:45}
+.menu .mi{padding:7px 10px;border-radius:8px;cursor:pointer;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.menu .mi:hover{background:var(--accent-weak)} .menu .mi.on{font-weight:700} .menu hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.menu .mi code{font-family:var(--mono);direction:ltr;font-size:12px;color:var(--muted)}
+.days{display:flex;gap:6px;flex-wrap:wrap} .days label{border:1px solid var(--line);border-radius:8px;padding:2px 9px;cursor:pointer;user-select:none}
+.days input{display:none} .days input:checked+span{color:var(--accent);font-weight:700}
+.days label:has(input:checked){background:var(--accent-weak);border-color:var(--accent)}
+.sch{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);margin-bottom:8px;flex-wrap:wrap}
+.kv{display:flex;gap:6px;font-size:12.5px;color:var(--muted);align-items:center;flex-wrap:wrap}
+.kv code{font-family:var(--mono);direction:ltr;background:var(--panel2);border:1px solid var(--line);padding:0 6px;border-radius:6px;color:var(--text);unicode-bidi:plaintext}
+</style>
+</head>
+<body>
+<div class="overlay hide" id="overlay">پوشه پروژه را اینجا رها کن</div>
+<div class="wrap">
+  <header>
+    <div class="logo"><img src="/assets/logo.png" alt=""><div class="brand"><b>DeepCommit</b><span>v__VERSION__</span></div></div>
+    <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">در حال اتصال…</span></span>
+    <div class="accwrap"><button class="btn" id="accBtn">👤 <b id="accName">…</b> <span class="muted small ltr" id="accUser"></span> ▾</button><div class="menu hide" id="accMenu"></div></div>
+    <div class="spacer"></div>
+    <nav>
+      <button data-tab="dash" class="on">داشبورد</button>
+      <button data-tab="setup">راه‌اندازی<span class="badge hide" id="setupBadge"></span></button>
+      <button data-tab="settings">تنظیمات</button>
+    </nav>
+    <button class="btn ghost sm" id="quitBtn" title="بستن برنامه">⏻ خروج</button>
+  </header>
+  <div class="banner bad hide" id="updateBar"><b>⬆</b><div style="flex:1" id="updateText"></div><button class="btn sm" id="updateBtn">به‌روزرسانی</button><button class="btn ghost sm" id="updateLater" title="بعداً">✕</button></div>
+
+  <!-- ================= DASHBOARD ================= -->
+  <section id="tab-dash">
+    <div class="banner bad hide" id="notReady"><b>⚠</b><div>هنوز همه اتصالات آماده نیست. <a href="#" data-goto="setup">برو به راه‌اندازی ←</a></div></div>
+    <div class="grid">
+      <div class="card">
+        <h2>ارسال آپدیت <span class="sub">کل پوشه پروژه، فایل zip یا چند فایل</span></h2>
+        <div class="drop" id="drop">
+          <div class="icon"><img src="/assets/logo-128.png" alt=""></div>
+          <div class="big">پوشه پروژه را بکش و اینجا رها کن</div>
+          <div class="muted small">ایجنت خودش فایل‌های تغییرکرده، جدید و حذف‌شده را پیدا می‌کند، کامیت می‌نویسد و روی GitHub می‌فرستد</div>
+          <div class="row" style="justify-content:center;margin-top:14px">
+            <button class="btn primary" data-pick="folder">📁 انتخاب پوشه</button>
+            <button class="btn" data-pick="zip">🗜 انتخاب zip</button>
+            <button class="btn" data-pick="files">📄 انتخاب فایل</button>
+          </div>
+          <div class="row" style="justify-content:center;margin-top:10px">
+            <label class="chk small muted"><input type="checkbox" id="mergeChk"> بدون حذف (وقتی فقط چند فایل/پوشه از پروژه را می‌دهی)</label>
+          </div>
+        </div>
+        <div class="progress hide" id="progress">
+          <div class="row" style="justify-content:space-between"><b id="progLabel"></b><span class="small muted" id="progPct"></span></div>
+          <div class="bar" id="progBar"><i style="width:0"></i></div>
+          <div class="small muted" id="progText"></div>
+        </div>
+        <div class="row" style="margin-top:14px;justify-content:space-between">
+          <label class="chk"><input type="checkbox" class="sw" id="watchChk"><span class="switch"></span><span>پایش خودکار پوشه inbox</span></label>
+          <div class="row">
+            <button class="btn sm" id="openInbox">باز کردن inbox</button>
+            <button class="btn sm" id="schBtn" title="کامیت خودکار در ساعت مشخص">⏱ کامیت خودکار</button>
+            <button class="btn sm" id="rewordBtn" title="پیام آخرین کامیت را با هوش مصنوعی دوباره بنویس">✎ بازنویسی پیام آخرین کامیت</button>
+          </div>
+        </div>
+        <div class="kv" style="margin-top:8px">inbox: <code id="inboxPath"></code></div>
+        <div class="kv" style="margin-top:4px">ریپو: <code id="repoPath"></code> <a href="#" id="repoLink" target="_blank" class="hide">مشاهده در GitHub ↗</a></div>
+      </div>
+
+      <div class="card">
+        <h2>گزارش زنده <span class="sub" id="queueInfo"></span><span class="spacer"></span><button class="btn ghost sm" id="clearLog">پاک کردن</button></h2>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>کامیت‌های اخیر ریپو <span class="spacer"></span><button class="btn ghost sm" id="refreshCommits">↻</button></h2>
+      <div id="commits"><div class="empty">هنوز کامیتی نیست</div></div>
+    </div>
+  </section>
+
+  <!-- ================= SETUP ================= -->
+  <section id="tab-setup" class="hide">
+    <div class="banner ok hide" id="readyBanner"><b>✔</b><div>همه چیز آماده است! برو به <a href="#" data-goto="dash">داشبورد</a> و پوشه پروژه را رها کن.</div></div>
+    <div class="steps">
+      <div class="step" id="s-git"><div class="st">۱</div>
+        <div><h3>Git</h3><p data-d>برنامه‌ای که کامیت و ارسال به GitHub را انجام می‌دهد.</p></div>
+        <div class="row"><button class="btn primary sm" data-act="install_git">نصب Git</button></div>
+      </div>
+      <div class="step" id="s-identity"><div class="st">۲</div>
+        <div><h3>هویت Git</h3><p data-d>اسم و ایمیلی که روی کامیت‌ها نوشته می‌شود (همان ایمیل اکانت GitHub).</p></div>
+        <div></div>
+        <div class="extra">
+          <label class="field"><span>اسم</span><input type="text" id="idName" class="ltr" placeholder="YourName"></label>
+          <label class="field"><span>ایمیل</span><input type="text" id="idEmail" class="ltr" placeholder="you@example.com"></label>
+          <div style="align-self:flex-end"><button class="btn primary" id="saveIdentity">ذخیره</button></div>
+        </div>
+      </div>
+      <div class="step" id="s-ollama"><div class="st">۳</div>
+        <div><h3>Ollama (هوش مصنوعی رایگان روی همین سیستم)</h3><p data-d>نوشتن پیام‌های کامیت را انجام می‌دهد؛ کلید API لازم ندارد.</p></div>
+        <div class="row"><button class="btn primary sm" data-act="install_ollama" id="instOllama">نصب Ollama</button><button class="btn sm hide" data-act="start_ollama" id="startOllama">روشن کردن</button></div>
+      </div>
+      <div class="step" id="s-model"><div class="st">۴</div>
+        <div><h3>مدل هوش مصنوعی</h3><p data-d></p></div>
+        <div class="row"><button class="btn primary sm" data-act="pull_model">دانلود مدل</button></div>
+      </div>
+      <div class="step" id="s-repo"><div class="st">۵</div>
+        <div><h3>ریپوی GitHub</h3><p data-d>لینک ریپو را بده؛ خودش کلون و تنظیم می‌کند.</p></div>
+        <div></div>
+        <div class="extra">
+          <label class="field" style="flex:2"><span>لینک ریپو</span><input type="text" id="repoUrl" class="ltr" placeholder="https://github.com/USER/REPO"></label>
+          <label class="field"><span>محل ذخیره روی کامپیوتر</span><input type="text" id="repoParent" class="ltr"></label>
+          <div style="align-self:flex-end" class="row"><button class="btn primary" id="cloneBtn">اتصال</button></div>
+          <div class="small muted" style="flex-basis:100%">یا اگر ریپو را قبلاً کلون کرده‌ای: <a href="#" id="useExisting">انتخاب پوشه ریپوی موجود</a></div>
+        </div>
+      </div>
+      <div class="step" id="s-github"><div class="st">۶</div>
+        <div><h3>اتصال و لاگین GitHub</h3><p data-d>یک بار لاگین کن؛ ویندوز آن را به خاطر می‌سپارد.</p></div>
+        <div class="row"><button class="btn primary sm" data-act="test_push">تست / لاگین</button></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="recheck">↻ بررسی دوباره</button><span class="muted small">بعد از نصب هر چیز، این دکمه را بزن.</span></div>
+    <div class="card" style="margin-top:16px"><h2>گزارش</h2><div class="log" id="log2" style="height:200px"></div></div>
+  </section>
+
+  <!-- ================= SETTINGS ================= -->
+  <section id="tab-settings" class="hide">
+    <div class="card">
+      <div class="settings" id="settingsForm">
+        <div class="section-t" style="border:0;margin:0;padding:0">کامیت</div>
+        <label class="field"><span>رفتار با پوشه</span><select data-k="folder_mode"><option value="mirror">همگام‌سازی کامل (حذف هم می‌کند)</option><option value="merge">فقط اضافه/تغییر (هیچ‌وقت حذف نکن)</option></select></label>
+        <label class="chk"><input type="checkbox" class="sw" data-k="ask_before_commit"><span class="switch"></span>قبل از کامیت پیام را نشانم بده (قابل ویرایش)</label>
+        <label class="chk"><input type="checkbox" class="sw" data-k="push"><span class="switch"></span>بعد از کامیت روی GitHub بفرست</label>
+        <label class="chk"><input type="checkbox" class="sw" data-k="notify"><span class="switch"></span>اعلان ویندوز وقتی کار تمام شد، خطا داد یا منتظر تأیید است</label>
+        <label class="chk"><input type="checkbox" class="sw" data-k="notify_only_background"><span class="switch"></span>اعلان فقط وقتی پنجرهٔ برنامه باز و دیده‌شده نیست</label>
+        <label class="chk"><input type="checkbox" class="sw" data-k="keep_processed"><span class="switch"></span>نسخه‌های پردازش‌شده در inbox/_done بمانند</label>
+        <label class="field"><span>محافظ حذف: حداکثر درصد فایل‌هایی که یک آپدیت می‌تواند حذف کند</span><input type="number" data-k="max_delete_ratio" data-pct min="1" max="100"></label>
+
+        <div class="section-t">پوشه‌ها</div>
+        <label class="field full"><span>پوشه inbox (هر چه اینجا بیندازی خودکار کامیت می‌شود)</span><input type="text" class="ltr" data-k="inbox"></label>
+        <label class="field full"><span>نادیده بگیر (با کاما جدا کن)</span><textarea rows="2" class="ltr" data-k="ignore" data-list></textarea></label>
+        <label class="field full"><span>هیچ‌وقت حذف نکن (با کاما جدا کن)</span><input type="text" class="ltr" data-k="never_delete" data-list></label>
+
+        <div class="section-t">هوش مصنوعی</div>
+        <label class="field full"><span>انتخاب سریع مدل (پیش‌تنظیم)</span><select id="aiPreset"><option value="">— انتخاب کن —</option>
+          <option value="auto">خودکار؛ بر اساس RAM (Ollama)</option>
+          <option value="o7">Ollama · qwen2.5-coder:7b (RAM ۱۲ گیگ+)</option>
+          <option value="o14">Ollama · qwen2.5-coder:14b (RAM ۱۶ گیگ+)</option>
+          <option value="o32">Ollama · qwen2.5-coder:32b (RAM ۳۲ گیگ+)</option>
+          <option value="sonnet">آنلاین · Claude Sonnet 5.5 (کلید API لازم)</option>
+          <option value="haiku">آنلاین · Claude Haiku 5.5 (ارزان‌تر، کلید API لازم)</option>
+          <option value="deepseek">آنلاین · DeepSeek (کلید API لازم)</option></select></label>
+        <label class="field"><span>پروفایل (خودکار = بر اساس RAM؛ دستی = مدل خودت)</span><select data-k="ai_profile"><option value="auto">خودکار</option><option value="manual">دستی</option></select></label>
+        <label class="field"><span>مدل (هر مدل Ollama یا نام مدل سرویس آنلاین)</span><input type="text" class="ltr" data-k="ai_model" list="models"></label>
+        <datalist id="models"><option value="qwen2.5-coder:7b"><option value="qwen2.5-coder:14b"><option value="qwen2.5-coder:32b"><option value="deepseek-coder-v2:16b"><option value="llama3.1:8b"><option value="claude-sonnet-5-5"><option value="claude-haiku-5-5"><option value="claude-opus-5-5"></datalist>
+        <label class="field"><span>حافظه مدل (Ollama؛ بیشتر = RAM بیشتر)</span><select data-k="ai_context" data-num><option value="2048">2048</option><option value="4096">4096</option><option value="8192">8192</option><option value="16384">16384</option><option value="32768">32768</option></select></label>
+        <label class="field"><span>حداکثر حجم تغییرات ارسالی به مدل (کاراکتر)</span><input type="number" class="ltr" data-k="max_diff_chars" data-num min="1000" step="1000"></label>
+        <details class="full" id="advAI"><summary class="muted small" style="cursor:pointer">سرویس آنلاین / آدرس سرویس</summary>
+          <div class="settings" style="margin-top:10px">
+            <label class="field"><span>نوع سرویس</span><select data-k="ai_provider"><option value="openai">Ollama / سازگار با OpenAI</option><option value="anthropic">Anthropic</option></select></label>
+            <label class="field"><span>آدرس سرویس</span><input type="text" class="ltr" data-k="ai_base_url"></label>
+            <label class="field full"><span>کلید API (برای Ollama خالی بماند)</span><input type="password" class="ltr" data-k="ai_api_key"></label>
+          </div>
+        </details>
+      </div>
+      <div class="row" style="margin-top:18px"><button class="btn primary" id="saveSettings">ذخیره تنظیمات</button> <button class="btn" id="saveDl" title="ذخیره و دانلود مدل Ollama انتخاب‌شده">ذخیره و دانلود مدل</button></div>
+    </div>
+  </section>
+</div>
+
+<!-- review modal -->
+<div class="modal-bg hide" id="review">
+  <div class="modal">
+    <h2 style="margin:0 0 4px">پیام کامیت آماده است</h2>
+    <div class="muted small" style="margin-bottom:12px">اگر خواستی ویرایشش کن، بعد کامیت را بزن.</div>
+    <label class="field"><span>عنوان</span><input type="text" id="rvTitle"></label>
+    <label class="field" style="margin-top:10px"><span>توضیحات</span><textarea id="rvBody"></textarea></label>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" data-rv="commit">✔ کامیت و ارسال</button>
+      <button class="btn" data-rv="regenerate">↻ دوباره بنویس</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" data-rv="cancel">لغو</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg hide" id="accModal"><div class="modal">
+  <h2 style="margin:0 0 12px" id="accTitle">افزودن اکانت</h2>
+  <div class="settings">
+    <label class="field"><span>نام نمایشی</span><input type="text" id="aLabel"></label>
+    <label class="field"><span>یوزرنیم GitHub (برای انتخاب اکانت درست هنگام لاگین)</span><input type="text" class="ltr" id="aUser"></label>
+    <label class="field"><span>اسم روی کامیت‌ها</span><input type="text" class="ltr" id="aGName"></label>
+    <label class="field"><span>ایمیل اکانت GitHub</span><input type="text" class="ltr" id="aEmail"></label>
+    <label class="field full" id="aUrlBox"><span>لینک ریپو این اکانت (اختیاری؛ بعداً هم در «راه‌اندازی» می‌شود)</span><input type="text" class="ltr" id="aUrl" placeholder="https://github.com/USER/REPO"></label>
+  </div>
+  <div class="row" style="margin-top:14px"><button class="btn primary" id="aSave">ذخیره</button><button class="btn ghost" id="aCancel">بستن</button></div>
+</div></div>
+<div class="modal-bg hide" id="schModal"><div class="modal">
+  <h2 style="margin:0 0 4px">کامیت خودکار</h2>
+  <div class="muted small" style="margin-bottom:12px">در ساعت تعیین‌شده، تغییرات ریپوی آن اکانت (یا پوشه منبع، اگر بدهی) کامیت و ارسال می‌شود. در آن ساعت کامپیوتر باید روشن و DeepCommit در حال اجرا باشد (اگر موقع نصب «اجرا با ویندوز» را زده باشی، همراه ویندوز بالا می‌آید).</div>
+  <div id="schList"></div>
+  <div class="section-t" style="margin:10px 0">زمان‌بندی جدید</div>
+  <div class="settings">
+    <label class="field"><span>اکانت</span><select id="sAcc"></select></label>
+    <label class="field"><span>ساعت</span><input type="time" id="sTime" class="ltr" value="23:00"></label>
+    <div class="field full"><span>روزها</span><div class="days" id="sDays"></div></div>
+    <label class="field full"><span>پوشه منبع (اختیاری؛ اگر خالی باشد تغییرات خود ریپو کامیت می‌شود)</span>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" class="ltr" id="sSrc"><button class="btn sm" id="sPick" type="button">📁</button></div></label>
+  </div>
+  <div class="row" style="margin-top:14px"><button class="btn primary" id="sAdd">افزودن</button><button class="btn ghost" id="sClose">بستن</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+let lastLog = 0, IGNORE = [], setupData = null, tab = "dash", reviewShown = false, lastHistLen = -1;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {"X-Token": TOKEN, ...(opts.headers || {})}});
+  return r.json();
+}
+async function act(name, data = {}) {
+  const r = await api("/api/action/" + name, {method: "POST", body: JSON.stringify(data), headers: {"Content-Type": "application/json"}});
+  if (!r.ok && r.error) toast(r.error);
+  setTimeout(loadSetup, 600);
+  return r;
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3500); }
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+/* ---------- tabs ---------- */
+function showTab(t) {
+  tab = t;
+  $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  ["dash", "setup", "settings"].forEach(x => $("#tab-" + x).classList.toggle("hide", x !== t));
+  if (t === "setup") loadSetup();
+  if (t === "settings") loadSettings();
+}
+$$("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.addEventListener("click", e => { const g = e.target.closest("[data-goto]"); if (g) { e.preventDefault(); showTab(g.dataset.goto); } });
+
+/* ---------- state polling ---------- */
+function addLogs(logs) {
+  for (const box of [$("#log"), $("#log2")]) {
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    for (const l of logs) {
+      const d = document.createElement("div");
+      d.className = "l " + l.level;
+      d.innerHTML = `<span class="t">${l.t}</span><span class="m">${esc(l.text)}</span>`;
+      box.appendChild(d);
+    }
+    while (box.children.length > 500) box.firstChild.remove();
+    if (atBottom || logs.length) box.scrollTop = box.scrollHeight;
+  }
+}
+async function poll() {
+  try {
+    const s = await api("/api/state?since=" + lastLog);
+    if (s.logs.length) { addLogs(s.logs); lastLog = s.logs[s.logs.length - 1].id; }
+    IGNORE = s.ignore || [];
+    const pill = $("#statusPill");
+    const busyTasks = Object.values(s.tasks || {});
+    pill.className = "pill " + (s.status === "review" ? "rev" : (s.status === "working" || busyTasks.length) ? "work" : (setupData && !setupData.ready) ? "bad" : "ok");
+    $("#statusText").textContent = s.status === "review" ? "منتظر تأیید تو" :
+      s.status === "working" ? "در حال کار: " + (s.current || "") :
+      busyTasks.length ? busyTasks.join("، ") + "…" :
+      (setupData && !setupData.ready) ? "نیاز به راه‌اندازی" : "آماده";
+    $("#queueInfo").textContent = s.queue ? `${s.queue} کار در صف` : "";
+    const p = s.progress;
+    $("#progress").classList.toggle("hide", !p);
+    if (p) {
+      $("#progLabel").textContent = p.label; $("#progText").textContent = p.text || "";
+      $("#progPct").textContent = p.pct != null ? p.pct + "%" : "";
+      $("#progBar").classList.toggle("indet", p.pct == null);
+      $("#progBar i").style.width = (p.pct || 0) + "%";
+    }
+    renderAcc(s.accounts || [], s.active); SCH = s.schedules || []; if (!$("#schModal").classList.contains("hide")) renderSch();
+    $("#watchChk").checked = !!s.watch;
+    $("#inboxPath").textContent = s.inbox; $("#repoPath").textContent = s.repo || "تنظیم نشده";
+    if (s.review && !reviewShown) {
+      reviewShown = true; $("#rvTitle").value = s.review.title; $("#rvBody").value = s.review.body;
+      $("#review").classList.remove("hide");
+    } else if (!s.review && reviewShown) { reviewShown = false; $("#review").classList.add("hide"); }
+    if (s.history.length !== lastHistLen) { lastHistLen = s.history.length; loadCommits(); }
+    if (busyTasks.length && tab === "setup" && !poll._t) { poll._t = setTimeout(() => { poll._t = null; loadSetup(); }, 2500); }
+  } catch (e) {
+    $("#statusPill").className = "pill bad"; $("#statusText").textContent = "برنامه بسته است";
+  }
+}
+setInterval(poll, 1000);
+
+/* ---------- commits ---------- */
+async function loadCommits() {
+  const rows = await api("/api/commits");
+  const box = $("#commits");
+  if (!rows.length) { box.innerHTML = '<div class="empty">هنوز کامیتی نیست</div>'; return; }
+  const hist = (await api("/api/state?since=999999999")).history;
+  const bodies = Object.fromEntries(hist.map(h => [h.hash, h]));
+  box.innerHTML = rows.map(r => {
+    const h = bodies[r.hash];
+    return `<div class="commit" onclick="this.classList.toggle('open')">
+      <div class="meta">${r.url ? `<a href="${esc(r.url)}" target="_blank" onclick="event.stopPropagation()">GitHub ↗</a>` : ""}<span>${esc(r.when)}</span>${h && h.stat ? `<span>${esc(h.stat)}</span>` : ""}<span class="hash">${esc(r.hash)}</span></div>
+      <div class="title">${esc(r.title)}</div>
+      ${h && h.body ? `<pre>${esc(h.body)}</pre>` : ""}
+    </div>`;
+  }).join("");
+}
+$("#refreshCommits").onclick = loadCommits;
+
+/* ---------- dashboard actions ---------- */
+$$("[data-pick]").forEach(b => b.onclick = async () => {
+  if (setupData && !setupData.ready) { toast("اول راه‌اندازی را کامل کن"); showTab("setup"); return; }
+  toast("پنجره انتخاب باز شد (ممکن است پشت مرورگر باشد)");
+  await act("pick", {kind: b.dataset.pick, merge: $("#mergeChk").checked});
+});
+$("#watchChk").onchange = e => act("toggle_watch", {on: e.target.checked});
+$("#openInbox").onclick = () => act("open_inbox");
+$("#rewordBtn").onclick = () => { if (confirm("پیام آخرین کامیت با هوش مصنوعی دوباره نوشته شود و روی GitHub هم عوض شود؟")) act("reword"); };
+$("#clearLog").onclick = () => { $("#log").innerHTML = ""; act("clear_log"); };
+$("#quitBtn").onclick = async () => { if (confirm("برنامه بسته شود؟ (پایش inbox هم متوقف می‌شود)")) { await act("quit"); document.body.innerHTML = '<div class="wrap"><div class="card" style="margin-top:60px;text-align:center"><h2 style="justify-content:center">DeepCommit بسته شد</h2><p class="muted">برای باز کردن دوباره، DeepCommit را از دسکتاپ یا منوی استارت اجرا کن.</p></div></div>'; } };
+$$("[data-rv]").forEach(b => b.onclick = () => {
+  act("review", {decision: b.dataset.rv, title: $("#rvTitle").value, body: $("#rvBody").value});
+  $("#review").classList.add("hide");
+});
+
+/* ---------- drag & drop upload ---------- */
+const globMatch = (name, pat) => new RegExp("^" + pat.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$").test(name);
+const ignored = name => IGNORE.some(p => globMatch(name, p));
+async function readEntry(entry, prefix, out) {
+  if (ignored(entry.name)) return;
+  if (entry.isFile) {
+    const f = await new Promise((res, rej) => entry.file(res, rej));
+    out.push({file: f, path: prefix + entry.name});
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    let batch;
+    do {
+      batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+      for (const e of batch) await readEntry(e, prefix + entry.name + "/", out);
+    } while (batch.length);
+  }
+}
+let dragDepth = 0;
+window.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; $("#overlay").classList.remove("hide"); $("#drop").classList.add("over"); });
+window.addEventListener("dragleave", e => { if (--dragDepth <= 0) { dragDepth = 0; $("#overlay").classList.add("hide"); $("#drop").classList.remove("over"); } });
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", async e => {
+  e.preventDefault(); dragDepth = 0; $("#overlay").classList.add("hide"); $("#drop").classList.remove("over");
+  if (setupData && !setupData.ready) { toast("اول راه‌اندازی را کامل کن"); showTab("setup"); return; }
+  if (tab !== "dash") showTab("dash");
+  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return;
+  const dirs = entries.filter(x => x.isDirectory), files = entries.filter(x => x.isFile);
+  if (dirs.length > 1 || (dirs.length && files.length)) { toast("هر بار فقط یک پوشه پروژه (یا فقط چند فایل) را رها کن"); return; }
+  const out = [];
+  try { for (const en of entries) await readEntry(en, "", out); }
+  catch (err) { toast("خواندن فایل‌ها نشد: " + err); return; }
+  if (!out.length) { toast("فایلی پیدا نشد"); return; }
+  const session = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const box = $("#progress"); box.classList.remove("hide");
+  $("#progLabel").textContent = "در حال آماده‌سازی فایل‌ها"; $("#progBar").classList.remove("indet");
+  let done = 0;
+  const queue = out.slice();
+  async function workerUp() {
+    while (queue.length) {
+      const it = queue.shift();
+      await fetch(`/api/upload?s=${session}&p=${encodeURIComponent(it.path)}`, {method: "PUT", body: it.file, headers: {"X-Token": TOKEN}});
+      done++;
+      $("#progPct").textContent = Math.round(done * 100 / out.length) + "%";
+      $("#progBar i").style.width = (done * 100 / out.length) + "%";
+      $("#progText").textContent = `${done} از ${out.length} فایل`;
+    }
+  }
+  await Promise.all([1, 2, 3, 4].map(workerUp));
+  const targets = dirs.length ? [dirs[0].name] : files.map(f => f.name);
+  await act("process_upload", {session, targets, merge: $("#mergeChk").checked});
+});
+
+/* ---------- setup ---------- */
+function setStep(id, state, detail) {
+  const el = $("#s-" + id); if (!el) return;
+  el.classList.remove("ok", "bad", "run"); el.classList.add(state);
+  const n = el.querySelector(".st"); n.dataset.n ??= n.textContent;
+  n.textContent = state === "ok" ? "✔" : state === "bad" ? "!" : n.dataset.n;
+  if (detail != null) el.querySelector("[data-d]").innerHTML = detail;
+  el.querySelectorAll(".row .btn, .extra").forEach(b => b.classList.toggle("hide", state === "ok" && !b.dataset.keep));
+}
+async function loadSetup() {
+  let d;
+  try { d = await api("/api/setup"); } catch { return; }
+  setupData = d;
+  const it = d.items, tasks = (await api("/api/state?since=999999999")).tasks || {};
+  const run = n => n in tasks;
+  if (!it.git) return;
+  setStep("git", run("install_git") ? "run" : it.git.ok ? "ok" : "bad",
+    it.git.ok ? esc(it.git.detail) : "نصب نیست. دکمه «نصب Git» را بزن (اگر ویندوز اجازه خواست، Yes).");
+  setStep("identity", run("set_identity") ? "run" : it.identity.ok ? "ok" : "bad",
+    it.identity.ok ? `${esc(it.identity.name)} &lt;${esc(it.identity.email)}&gt;` : "اسم و ایمیل اکانت GitHub خودت را بنویس.");
+  if (!it.identity.ok && !$("#idName").value) { $("#idName").value = it.identity.name || ""; $("#idEmail").value = it.identity.email || ""; }
+  if (it.ollama.skipped) setStep("ollama", "ok", "از سرویس آنلاین استفاده می‌کنی؛ Ollama لازم نیست.");
+  else {
+    setStep("ollama", (run("install_ollama") || run("start_ollama")) ? "run" : it.ollama.ok ? "ok" : "bad",
+      it.ollama.ok ? "در حال اجراست." : it.ollama.installed ? "نصب است ولی روشن نیست. «روشن کردن» را بزن." : "نصب نیست. دکمه «نصب Ollama» را بزن.");
+    $("#instOllama").classList.toggle("hide", it.ollama.ok || it.ollama.installed);
+    $("#startOllama").classList.toggle("hide", it.ollama.ok || !it.ollama.installed);
+  }
+  if (it.model.skipped) setStep("model", "ok", esc(it.model.model));
+  else setStep("model", run("pull_model") ? "run" : it.model.ok ? "ok" : "bad",
+    it.model.ok ? `<span class="ltr">${esc(it.model.model)}</span> آماده است.` :
+    `مدل <code class="ltr">${esc(it.model.model)}</code> دانلود نشده (حدود ۴.۵ گیگ؛ اگر رم سیستم ۸ گیگ یا کمتر است، در تنظیمات مدل 3b را انتخاب کن).`);
+  setStep("repo", (run("clone") || run("use_existing")) ? "run" : it.repo.ok ? "ok" : "bad",
+    it.repo.ok ? `<span class="ltr">${esc(it.repo.remote)}</span><br><span class="small">روی کامپیوتر: <span class="ltr">${esc(it.repo.path)}</span></span> — <a href="#" id="changeRepo">تغییر ریپو</a>` :
+    "لینک ریپو را بده؛ خودش کلون و تنظیم می‌کند.");
+  if ($("#changeRepo")) $("#changeRepo").onclick = e => { e.preventDefault(); $("#s-repo .extra").classList.remove("hide"); };
+  const gh = it.github;
+  setStep("github", run("test_push") ? "run" : gh.ok ? "ok" : "bad",
+    gh.ok ? "متصل و لاگین ✔" : !it.repo.ok ? "اول ریپو را وصل کن." : gh.tested ? `وصل نشد: <span class="ltr">${esc(gh.msg)}</span><br>دوباره «تست / لاگین» را بزن و در پنجره ورود، «Sign in with your browser» را انتخاب کن. اگر وصل نمی‌شود، VPN را چک کن.` : "«تست / لاگین» را بزن. اگر پنجره ورود باز شد، با مرورگر وارد شو.");
+  $("#readyBanner").classList.toggle("hide", !d.ready);
+  $("#notReady").classList.toggle("hide", d.ready);
+  $("#setupBadge").classList.toggle("hide", d.ready);
+  if (it.repo.url) { $("#repoLink").href = it.repo.url; $("#repoLink").classList.remove("hide"); }
+}
+$$("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act));
+$("#recheck").onclick = () => { loadSetup(); toast("بررسی شد"); };
+$("#saveIdentity").onclick = () => act("set_identity", {name: $("#idName").value, email: $("#idEmail").value});
+$("#cloneBtn").onclick = () => { const url = $("#repoUrl").value.trim(); if (!url) return toast("لینک ریپو را وارد کن"); act("clone", {url, parent: $("#repoParent").value}); };
+$("#useExisting").onclick = async e => { e.preventDefault(); const r = await act("pick", {kind: "dir", just_return: true}); if (r.path) act("use_existing", {path: r.path}); };
+
+/* ---------- settings ---------- */
+async function loadSettings() {
+  const c = await api("/api/config");
+  $$("#settingsForm [data-k]").forEach(el => {
+    let v = c[el.dataset.k];
+    if (el.type === "checkbox") el.checked = !!v;
+    else if ("list" in el.dataset) el.value = (v || []).join(", ");
+    else if ("pct" in el.dataset) el.value = Math.round((v || 0) * 100);
+    else el.value = v ?? "";
+  });
+  $("#repoParent").value ||= c.repos_folder;
+  api("/api/setup").then(d => { const ms = d.items && d.items.model && d.items.model.models || []; $("#models").insertAdjacentHTML("afterbegin", ms.map(m => `<option value="${esc(m)}">`).join("")); }).catch(() => {});
+}
+$("#saveSettings").onclick = async () => {
+  const s = {};
+  $$("#settingsForm [data-k]").forEach(el => {
+    let v = el.type === "checkbox" ? el.checked : el.value;
+    if ("list" in el.dataset) v = v.split(",").map(x => x.trim()).filter(Boolean);
+    if ("pct" in el.dataset) v = Math.min(100, Math.max(1, +v || 50)) / 100;
+    if ("num" in el.dataset) v = +v;
+    s[el.dataset.k] = v;
+  });
+  await act("save_settings", {settings: s}); toast("ذخیره شد ✔");
+};
+
+/* ---------- accounts ---------- */
+let accSig = "", ACC = [], ACTIVE = "", SCH = [];
+const curAcc = () => ACC.find(x => x.id === ACTIVE);
+function renderAcc(list, active) {
+  const sig = JSON.stringify([list, active]); if (sig === accSig) return; accSig = sig;
+  ACC = list; ACTIVE = active;
+  const c = curAcc();
+  $("#accName").textContent = c ? c.label : "—"; $("#accUser").textContent = c && c.github_user ? "@" + c.github_user : "";
+  $("#accMenu").innerHTML = list.map(x => `<div class="mi ${x.id === active ? "on" : ""}" data-sw="${x.id}"><span>${x.id === active ? "✔ " : ""}${esc(x.label)}</span><code>${x.github_user ? "@" + esc(x.github_user) : esc(x.git_email)}</code></div>`).join("")
+    + `<hr><div class="mi" data-m="add">＋ افزودن اکانت</div><div class="mi" data-m="edit">✎ ویرایش اکانت فعال</div><div class="mi" data-m="del">🗑 حذف اکانت فعال</div>`;
+  fillSchAcc();
+}
+$("#accBtn").onclick = e => { e.stopPropagation(); $("#accMenu").classList.toggle("hide"); };
+document.addEventListener("click", () => $("#accMenu").classList.add("hide"));
+let accMode = "add";
+function openAcc(mode) {
+  accMode = mode; const c = mode === "edit" ? curAcc() : {};
+  $("#accTitle").textContent = mode === "edit" ? "ویرایش اکانت" : "افزودن اکانت";
+  $("#aLabel").value = c.label || ""; $("#aUser").value = c.github_user || ""; $("#aGName").value = c.git_name || ""; $("#aEmail").value = c.git_email || ""; $("#aUrl").value = "";
+  $("#aUrlBox").classList.toggle("hide", mode === "edit"); $("#accModal").classList.remove("hide");
+}
+$("#accMenu").onclick = async e => {
+  const sw = e.target.closest("[data-sw]"), m = e.target.closest("[data-m]");
+  if (sw && sw.dataset.sw !== ACTIVE) { const r = await act("switch_account", {id: sw.dataset.sw}); if (r.ok) { toast("اکانت عوض شد"); loadCommits(); } }
+  if (m && m.dataset.m === "add") openAcc("add");
+  if (m && m.dataset.m === "edit") openAcc("edit");
+  if (m && m.dataset.m === "del" && confirm(`اکانت «${curAcc().label}» از برنامه حذف شود؟ (فایل‌های روی کامپیوتر و GitHub دست نمی‌خورد)`)) { const r = await act("delete_account", {id: ACTIVE}); if (r.ok) loadCommits(); }
+};
+$("#aCancel").onclick = () => $("#accModal").classList.add("hide");
+$("#aSave").onclick = async () => {
+  const d = {label: $("#aLabel").value, github_user: $("#aUser").value, git_name: $("#aGName").value, git_email: $("#aEmail").value};
+  const r = accMode === "edit" ? await act("update_account", d) : await act("add_account", {...d, url: $("#aUrl").value});
+  if (r.ok) { $("#accModal").classList.add("hide"); if (accMode === "add") { loadCommits(); showTab("setup"); } }
+};
+
+/* ---------- auto commit schedules ---------- */
+const DAYS = [["ش", 5], ["ی", 6], ["د", 0], ["س", 1], ["چ", 2], ["پ", 3], ["ج", 4]];
+$("#sDays").innerHTML = DAYS.map(([n, v]) => `<label><input type="checkbox" value="${v}" checked><span>${n}</span></label>`).join("");
+function fillSchAcc() { const el = $("#sAcc"), v = el.value; el.innerHTML = ACC.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join(""); el.value = v && ACC.some(x => x.id === v) ? v : ACTIVE; }
+function renderSch() {
+  const box = $("#schList");
+  box.innerHTML = SCH.length ? SCH.map(x => {
+    const a = ACC.find(y => y.id === x.account), days = x.days.length === 7 ? "هر روز" : DAYS.filter(d => x.days.includes(d[1])).map(d => d[0]).join("،");
+    return `<div class="sch"><div><b class="ltr" style="display:inline-block">${esc(x.time)}</b> · ${esc(a ? a.label : "؟")} · <span class="muted small">${days}${x.source ? " · " + `<span class="ltr">${esc(x.source)}</span>` : ""}${x.last_run ? " · آخرین اجرا: " + esc(x.last_run) : ""}</span></div>
+      <div class="row"><label class="chk"><input type="checkbox" class="sw" data-st="${x.id}" ${x.enabled ? "checked" : ""}><span class="switch"></span></label>
+      <button class="btn sm" data-sr="${x.id}">▶ الان</button><button class="btn ghost sm" data-sd="${x.id}">🗑</button></div></div>`;
+  }).join("") : '<div class="empty">زمان‌بندی‌ای ثبت نشده</div>';
+}
+$("#schBtn").onclick = () => { if (setupData && !setupData.ready) { toast("اول راه‌اندازی را کامل کن"); showTab("setup"); return; } fillSchAcc(); renderSch(); $("#schModal").classList.remove("hide"); };
+$("#sClose").onclick = () => $("#schModal").classList.add("hide");
+$("#sPick").onclick = async () => { const r = await act("pick", {kind: "dir", just_return: true}); if (r.path) $("#sSrc").value = r.path; };
+$("#sAdd").onclick = async () => {
+  const days = $$("#sDays input:checked").map(x => +x.value); if (!days.length) return toast("حداقل یک روز را انتخاب کن");
+  const r = await act("save_schedule", {account: $("#sAcc").value, time: $("#sTime").value, days, source: $("#sSrc").value});
+  if (r.ok) toast("ثبت شد ✔");
+};
+$("#schList").onclick = async e => {
+  const d = e.target.closest("[data-sd]"), r = e.target.closest("[data-sr]");
+  if (d) await act("delete_schedule", {id: d.dataset.sd});
+  if (r) { await act("run_schedule", {id: r.dataset.sr}); toast("در صف قرار گرفت"); }
+};
+$("#schList").onchange = e => { const t = e.target.closest("[data-st]"); if (t) act("toggle_schedule", {id: t.dataset.st, on: t.checked}); };
+
+/* ---------- AI presets ---------- */
+const OL = "http://localhost:11434/v1";
+const PRESETS = {
+  auto: {ai_profile: "auto", ai_provider: "openai", ai_base_url: OL},
+  o7: {ai_profile: "manual", ai_provider: "openai", ai_base_url: OL, ai_model: "qwen2.5-coder:7b", ai_context: 16384, max_diff_chars: 32000},
+  o14: {ai_profile: "manual", ai_provider: "openai", ai_base_url: OL, ai_model: "qwen2.5-coder:14b", ai_context: 16384, max_diff_chars: 32000},
+  o32: {ai_profile: "manual", ai_provider: "openai", ai_base_url: OL, ai_model: "qwen2.5-coder:32b", ai_context: 16384, max_diff_chars: 40000},
+  sonnet: {ai_profile: "manual", ai_provider: "anthropic", ai_base_url: "https://api.anthropic.com", ai_model: "claude-sonnet-5-5", max_diff_chars: 40000},
+  haiku: {ai_profile: "manual", ai_provider: "anthropic", ai_base_url: "https://api.anthropic.com", ai_model: "claude-haiku-5-5", max_diff_chars: 30000},
+  deepseek: {ai_profile: "manual", ai_provider: "openai", ai_base_url: "https://api.deepseek.com/v1", ai_model: "deepseek-chat", max_diff_chars: 30000},
+};
+$("#aiPreset").onchange = e => {
+  const p = PRESETS[e.target.value]; if (!p) return;
+  for (const [k, v] of Object.entries(p)) { const el = $(`#settingsForm [data-k="${k}"]`); if (el) el.value = v; }
+  if (p.ai_provider === "anthropic" || p.ai_base_url !== OL) { $("#advAI").open = true; toast("کلید API را هم در بخش «سرویس آنلاین» وارد کن"); }
+};
+["ai_model", "ai_context", "max_diff_chars"].forEach(k => $(`#settingsForm [data-k="${k}"]`).addEventListener("change", () => { $('#settingsForm [data-k="ai_profile"]').value = "manual"; }));
+$("#saveDl").onclick = async () => { await $("#saveSettings").onclick(); const r = await act("pull_model"); if (r.ok) toast("دانلود مدل شروع شد (پیشرفت در داشبورد)"); };
+
+/* ---------- update check (once per page open) ---------- */
+async function checkUpdate() {
+  try {
+    const r = await api("/api/action/check_update", {method: "POST", body: "{}", headers: {"Content-Type": "application/json"}});
+    if (!r.available) return;
+    $("#updateText").innerHTML = `نسخهٔ جدید DeepCommit <b class="ltr">${esc(r.latest)}</b> آمده است (نسخهٔ شما <span class="ltr">${esc(r.current)}</span>). برنامه را به‌روزرسانی کن: فایل نصب را دانلود و اجرا کن.`;
+    $("#updateBar").classList.remove("hide");
+  } catch (e) { /* offline: stay quiet */ }
+}
+$("#updateBtn").onclick = async () => { const r = await act("open_update"); if (r.ok) toast("دانلود شروع شد؛ بعد از دانلود فایل نصب را اجرا کن"); };
+$("#updateLater").onclick = () => $("#updateBar").classList.add("hide");
+
+/* ---------- boot ---------- */
+(async () => {
+  await poll(); await loadSettings(); await loadSetup(); loadCommits();
+  if (setupData && !setupData.ready) showTab("setup");
+  checkUpdate();
+})();
+</script>
+</body>
+</html>
