@@ -1,7 +1,7 @@
 ; Inno Setup script — builds DeepCommit-Setup-<version>.exe from the PyInstaller output in dist\DeepCommit
 #define MyAppName "DeepCommit"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.2"
+  #define MyAppVersion "2.3"
 #endif
 
 [Setup]

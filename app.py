@@ -31,7 +31,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP_NAME = "DeepCommit"
-VERSION = "2.2"
+VERSION = "2.3"
 FROZEN = getattr(sys, "frozen", False)  # True inside the PyInstaller-built DeepCommit.exe
 HERE = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))  # bundled, read-only files
 # Writable data (config, log, browser profile): %APPDATA%\DeepCommit when installed, next to app.py otherwise.
@@ -1286,6 +1286,75 @@ def action_use_existing(path):
     action_test_push()
 
 
+# ---------------------------------------------------------------- GitHub: list the account's repositories
+def github_credential(user, reject_token=""):
+    """Asks Git's credential helper (Git Credential Manager) for the saved GitHub login of [user].
+    The token is used only on this computer, never sent to the page. May open GitHub's login window once."""
+    exe = git_exe()
+    if not exe:
+        raise RuntimeError("Git نصب نیست. از تب «راه‌اندازی» نصبش کن.")
+    base = "protocol=https\nhost=github.com\n" + (f"username={user}\n" if user else "")
+    if reject_token:                       # drop a stale/invalid token so the next try asks for a fresh login
+        run([exe, "credential", "reject"], input_text=base + f"password={reject_token}\n\n", timeout=30)
+        return "", ""
+    r = run([exe, "credential", "fill"], input_text=base + "\n", timeout=240)
+    if r.returncode != 0:
+        return "", ""
+    kv = {}
+    for line in r.stdout.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            kv[k] = v
+    return kv.get("password", ""), kv.get("username", "")
+
+
+def gh_get(path, token=""):
+    headers = {"User-Agent": "DeepCommit", "Accept": "application/vnd.github+json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request("https://api.github.com" + path, headers=headers)
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def list_account_repos(user_override=""):
+    """All repositories the (active) account can access: own, shared with it and its organizations'."""
+    acc = get_account() or {}
+    user = (user_override or acc.get("github_user") or "").strip()
+    token, login, source, raw = "", "", "token", []
+    try:
+        token, _ = github_credential(user)
+        if token:
+            try:
+                login = gh_get("/user", token).get("login", "")
+                for page in range(1, 11):          # up to 1000 repositories
+                    chunk = gh_get(f"/user/repos?per_page=100&page={page}&sort=updated"
+                                   "&affiliation=owner,collaborator,organization_member", token)
+                    raw += chunk
+                    if len(chunk) < 100:
+                        break
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403):
+                    github_credential(user, reject_token=token)
+                token, raw = "", []
+        if not token:                                # no usable login: public repositories only
+            if not user:
+                raise RuntimeError("لاگین GitHub پیدا نشد. یوزرنیم GitHub این اکانت را در «ویرایش اکانت» بنویس "
+                                   "یا یک‌بار در «راه‌اندازی» ← «تست / لاگین» وارد شو.")
+            source, login = "public", user
+            for page in range(1, 11):
+                chunk = gh_get(f"/users/{urllib.parse.quote(user)}/repos?per_page=100&page={page}&sort=updated")
+                raw += chunk
+                if len(chunk) < 100:
+                    break
+    except urllib.error.URLError as e:
+        raise RuntimeError("به GitHub وصل نشدم (اینترنت/VPN؟): " + str(getattr(e, "reason", e)))
+    repos = [{"name": x.get("full_name", ""), "private": bool(x.get("private")), "fork": bool(x.get("fork")),
+              "desc": x.get("description") or "", "url": x.get("clone_url", ""),
+              "updated": (x.get("pushed_at") or x.get("updated_at") or "")[:10]} for x in raw]
+    return {"ok": True, "repos": repos, "source": source, "login": login}
+
+
 def native_pick(kind):
     """Opens a native file/folder dialog on this computer. Returns path or ''."""
     try:
@@ -1525,6 +1594,11 @@ def handle_action(name, a):
             run_schedule(sc)
         save_config()
         return {"ok": True}
+    if name == "list_repos":
+        try:
+            return list_account_repos(a.get("user", ""))
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
     if name == "check_update":
         return check_update()
     if name == "open_update":

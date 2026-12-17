@@ -230,7 +230,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
         <div class="extra">
           <label class="field" style="flex:2"><span>لینک ریپو</span><input type="text" id="repoUrl" class="ltr" placeholder="https://github.com/USER/REPO"></label>
           <label class="field"><span>محل ذخیره روی کامپیوتر</span><input type="text" id="repoParent" class="ltr"></label>
-          <div style="align-self:flex-end" class="row"><button class="btn primary" id="cloneBtn">اتصال</button></div>
+          <div style="align-self:flex-end" class="row"><button class="btn" id="pickRepoBtn" type="button" title="همهٔ ریپوهای اکانت فعال را نشان بده">📋 ریپوهای اکانت</button><button class="btn primary" id="cloneBtn">اتصال</button></div>
           <div class="small muted" style="flex-basis:100%">یا اگر ریپو را قبلاً کلون کرده‌ای: <a href="#" id="useExisting">انتخاب پوشه ریپوی موجود</a></div>
         </div>
       </div>
@@ -310,9 +310,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
     <label class="field"><span>یوزرنیم GitHub (برای انتخاب اکانت درست هنگام لاگین)</span><input type="text" class="ltr" id="aUser"></label>
     <label class="field"><span>اسم روی کامیت‌ها</span><input type="text" class="ltr" id="aGName"></label>
     <label class="field"><span>ایمیل اکانت GitHub</span><input type="text" class="ltr" id="aEmail"></label>
-    <label class="field full" id="aUrlBox"><span>لینک ریپو این اکانت (اختیاری؛ بعداً هم در «راه‌اندازی» می‌شود)</span><input type="text" class="ltr" id="aUrl" placeholder="https://github.com/USER/REPO"></label>
+    <label class="field full" id="aUrlBox"><span>لینک ریپو این اکانت (اختیاری؛ بعداً هم در «راه‌اندازی» می‌شود)</span><div class="row" style="flex-wrap:nowrap"><input type="text" class="ltr" id="aUrl" placeholder="https://github.com/USER/REPO"><button class="btn sm" id="aPickRepo" type="button" title="انتخاب از ریپوهای این یوزرنیم">📋</button></div></label>
   </div>
   <div class="row" style="margin-top:14px"><button class="btn primary" id="aSave">ذخیره</button><button class="btn ghost" id="aCancel">بستن</button></div>
+</div></div>
+<div class="modal-bg hide" id="repoModal"><div class="modal">
+  <h2 style="margin:0 0 4px">ریپوهای <span id="rpWho"></span></h2>
+  <div class="muted small" id="rpNote" style="margin-bottom:10px"></div>
+  <input type="text" id="rpSearch" placeholder="جستجو در نام و توضیحات…" style="margin-bottom:10px">
+  <div id="rpList" style="max-height:52vh;overflow:auto"></div>
+  <div class="row" style="margin-top:14px"><button class="btn ghost" id="rpClose">بستن</button></div>
 </div></div>
 <div class="modal-bg hide" id="schModal"><div class="modal">
   <h2 style="margin:0 0 4px">کامیت خودکار</h2>
@@ -652,6 +659,45 @@ $("#aiPreset").onchange = e => {
 };
 ["ai_model", "ai_context", "max_diff_chars"].forEach(k => $(`#settingsForm [data-k="${k}"]`).addEventListener("change", () => { $('#settingsForm [data-k="ai_profile"]').value = "manual"; }));
 $("#saveDl").onclick = async () => { await $("#saveSettings").onclick(); const r = await act("pull_model"); if (r.ok) toast("دانلود مدل شروع شد (پیشرفت در داشبورد)"); };
+
+/* ---------- repo picker: list every repository of the account ---------- */
+let rpAll = [], rpPick = null;
+function renderRepos() {
+  const q = $("#rpSearch").value.trim().toLowerCase();
+  const rows = rpAll.filter(r => !q || (r.name + " " + r.desc).toLowerCase().includes(q));
+  $("#rpList").innerHTML = rows.length ? rows.map((r, i) => `
+    <div class="row" style="flex-wrap:nowrap;justify-content:space-between;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line)">
+      <div style="min-width:0">
+        <b class="ltr" style="word-break:break-all">${esc(r.name)}</b>
+        <span class="muted small">${r.private ? "🔒 خصوصی" : "🌐 عمومی"}${r.fork ? " • fork" : ""}${r.updated ? " • " + esc(r.updated) : ""}</span>
+        ${r.desc ? `<div class="muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.desc)}</div>` : ""}
+      </div>
+      <button class="btn primary sm" data-i="${rpAll.indexOf(r)}">${rpPick.label}</button>
+    </div>`).join("") : `<div class="muted" style="padding:14px">ریپویی پیدا نشد.</div>`;
+  $$("#rpList button").forEach(b => b.onclick = () => { const r = rpAll[+b.dataset.i]; $("#repoModal").classList.add("hide"); rpPick.onPick(r); });
+}
+async function openRepoPicker(opts) {
+  rpPick = opts; rpAll = [];
+  $("#rpWho").textContent = opts.who || "";
+  $("#rpNote").textContent = "در حال گرفتن فهرست از GitHub… (اگر لازم باشد پنجرهٔ ورود GitHub باز می‌شود؛ وارد شو)";
+  $("#rpList").innerHTML = ""; $("#rpSearch").value = "";
+  $("#repoModal").classList.remove("hide");
+  const r = await act("list_repos", {user: opts.user || ""});
+  if (!r.ok) { $("#rpNote").textContent = r.error || "خطا در گرفتن فهرست"; return; }
+  rpAll = r.repos;
+  $("#rpWho").textContent = r.login || opts.who || "";
+  $("#rpNote").textContent = `${r.repos.length} ریپو` + (r.source === "public" ? " — فقط ریپوهای عمومی (لاگین GitHub پیدا نشد؛ برای دیدن خصوصی‌ها در «راه‌اندازی» ← «تست / لاگین» وارد شو)." : ".");
+  renderRepos();
+}
+$("#rpSearch").oninput = renderRepos;
+$("#rpClose").onclick = () => $("#repoModal").classList.add("hide");
+$("#pickRepoBtn").onclick = () => openRepoPicker({
+  label: "کلون و اتصال", who: $("#accName").textContent,
+  onPick: r => { $("#repoUrl").value = r.url; act("clone", {url: r.url, parent: $("#repoParent").value}); toast("در حال کلون و اتصال…"); }
+});
+$("#aPickRepo").onclick = () => { const user = $("#aUser").value.trim(); if (!user) return toast("اول یوزرنیم GitHub را بنویس"); openRepoPicker({
+  label: "انتخاب", user, who: user, onPick: r => { $("#aUrl").value = r.url; }
+}); };
 
 /* ---------- update check (once per page open) ---------- */
 async function checkUpdate() {
