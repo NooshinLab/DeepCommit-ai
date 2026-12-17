@@ -8,7 +8,11 @@
 AppId={{7C2D8E41-5B0A-4E6F-9A3D-1F4B6C8E2A57}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppPublisher=DeepCommit
+AppPublisher=NooshinLab
+VersionInfoCompany=NooshinLab
+VersionInfoProductName={#MyAppName}
+VersionInfoDescription={#MyAppName} Setup
+VersionInfoVersion={#MyAppVersion}.0.0
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -42,3 +46,18 @@ Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\DeepCommit.exe"; Parameters
 
 [Run]
 Filename: "{app}\DeepCommit.exe"; Description: "Launch DeepCommit"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM DeepCommit.exe"; Flags: runhidden; RunOnceId: "KillDeepCommit"
+
+[Code]
+// DeepCommit runs windowless in the background (startup task / watcher), so Setup's
+// "close applications" cannot find a window to close. Kill it explicitly before copying files.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM DeepCommit.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1500);
+  Result := '';
+end;

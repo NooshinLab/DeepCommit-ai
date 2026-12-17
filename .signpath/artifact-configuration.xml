@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <!-- GitHub's upload-artifact wraps files in a zip; we sign the Inno Setup installer inside it. -->
+  <zip-file>
+    <pe-file path="DeepCommit-Setup-*.exe">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
