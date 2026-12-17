@@ -41,7 +41,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onedir --noconsole --name DeepCommit
           --icon assets/icon.ico
-          --add-data "ui.html;." --add-data "assets;assets" --add-data "update_repo.txt;." app.py
+          --add-data "ui.html;." --add-data "assets;assets" --add-data "update_repo.txt;." --add-data "i18n_en.json;." app.py
 
       - name: Smoke test the built app
         continue-on-error: true

@@ -31,7 +31,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP_NAME = "DeepCommit"
-VERSION = "2.3"
+VERSION = "2.4"
 FROZEN = getattr(sys, "frozen", False)  # True inside the PyInstaller-built DeepCommit.exe
 HERE = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))  # bundled, read-only files
 # Writable data (config, log, browser profile): %APPDATA%\DeepCommit when installed, next to app.py otherwise.
@@ -63,7 +63,8 @@ DEFAULT_CONFIG = {
     "keep_processed": True,
     "push": True,
     "ask_before_commit": False,
-    "lang": "en",
+    "lang": "en",                  # language of COMMIT MESSAGES (always English)
+    "ui_lang": "fa",               # language of this app: "fa" | "en"
     "ai_provider": "openai",
     "ai_base_url": "http://localhost:11434/v1",
     "ai_api_key": "",
@@ -165,6 +166,34 @@ def set_progress(label=None, pct=None, text=""):
         S.progress = None if label is None else {"label": label, "pct": pct, "text": text}
 
 
+# ====================================================================== UI language (fa -> en)
+_I18N = {}
+
+
+def i18n_map():
+    """Persian fragment -> English; the page applies it in the browser, notify() applies it here."""
+    if not _I18N:
+        try:
+            with open(os.path.join(HERE, "i18n_en.json"), encoding="utf-8") as f:
+                _I18N.update(json.load(f))
+        except (OSError, ValueError):
+            _I18N["_"] = ""
+    return _I18N
+
+
+def tr(text):
+    if CFG.get("ui_lang") != "en" or not re.search(r"[\u0600-\u06FF]", text or ""):
+        return text
+    m = i18n_map()
+    keys = sorted((k for k in m if len(k) > 1), key=len, reverse=True)
+    for k in keys:
+        if k in text:
+            pat = ("(?<![\u0600-\u06FF])" if re.match(r"[\u0600-\u06FF]", k[0]) else "") + re.escape(k) + \
+                  ("(?![\u0600-\u06FF])" if re.match(r"[\u0600-\u06FF]", k[-1]) else "")
+            text = re.sub(pat, lambda _m, v=m[k]: v, text)
+    return text.translate({ord(a): str(i) for i, a in enumerate("۰۱۲۳۴۵۶۷۸۹")}).replace("،", ",").replace("؟", "?")
+
+
 # ====================================================================== notifications
 LAST_UI_POLL = [0.0]     # the open page polls /api/state every second (browsers slow this down when hidden)
 OUTCOME = {"text": ""}   # one-line result of the running job, shown in the "done" notification
@@ -201,7 +230,7 @@ def notify(title, text, key=None):
         _NOTIFIED[k] = now
         ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
         enc = base64.b64encode(TOAST_PS.encode("utf-16-le")).decode()
-        env = dict(os.environ, DC_TITLE=str(title), DC_MSG=str(text)[:240], DC_AUMID=AUMID)
+        env = dict(os.environ, DC_TITLE=tr(str(title)), DC_MSG=tr(str(text))[:240], DC_AUMID=AUMID)
         subprocess.Popen([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
                           "-EncodedCommand", enc], env=env, creationflags=NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -566,24 +595,24 @@ def ollama_host():
     return re.sub(r"/v1/?$", "", CFG["ai_base_url"].rstrip("/"))
 
 
-def ask_ai(system, user, ctx=None):
+def ask_ai(system, user, ctx=None, json_mode=True, max_out=None):
     key = CFG["ai_api_key"]
     if CFG["ai_provider"] == "anthropic":
         data = http_post(
             (("" if ":11434" in CFG["ai_base_url"] else CFG["ai_base_url"] or "https://api.anthropic.com").rstrip("/") \
             or "https://api.anthropic.com") + "/v1/messages",
             {"x-api-key": key, "anthropic-version": "2023-06-01"},
-            {"model": CFG["ai_model"], "max_tokens": 2000, "system": system,
+            {"model": CFG["ai_model"], "max_tokens": max_out or 2000, "system": system,
              "messages": [{"role": "user", "content": user}]})
         return "".join(b.get("text", "") for b in data.get("content", []))
     if is_ollama():
         size = model_size_b()
         data = http_post(ollama_host() + "/api/chat", {}, {
-            "model": CFG["ai_model"], "stream": False, "format": "json",
+            "model": CFG["ai_model"], "stream": False, **({"format": "json"} if json_mode else {}),
             # weak PC: free the RAM soon after use, cap the answer length, use every core
             "keep_alive": "2m" if size <= 2 else ("10m" if size <= 4 else "30m"),
             "options": {"num_ctx": int(ctx or CFG["ai_context"]), "temperature": 0.2,
-                        "num_predict": 512 if size <= 2 else (700 if size <= 4 else 1000),
+                        "num_predict": max_out or (512 if size <= 2 else (700 if size <= 4 else 1000)),
                         "num_thread": max(1, os.cpu_count() or 2)},
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}]})
@@ -591,7 +620,7 @@ def ask_ai(system, user, ctx=None):
     data = http_post(
         CFG["ai_base_url"].rstrip("/") + "/chat/completions",
         {"Authorization": f"Bearer {key}"} if key else {},
-        {"model": CFG["ai_model"], "temperature": 0.2,
+        {"model": CFG["ai_model"], "temperature": 0.2, **({"max_tokens": max_out} if max_out else {}),
          "messages": [{"role": "system", "content": system},
                       {"role": "user", "content": user}]})
     return data["choices"][0]["message"]["content"]
@@ -878,6 +907,160 @@ def reword_last():
         push(root, force=True)
         log("روی GitHub هم به‌روز شد ✔", "ok")
         OUTCOME["text"] += " — روی GitHub به‌روز شد"
+    record_history(root)
+
+
+# ====================================================================== README generator
+README = {"id": 0, "text": "", "exists": False, "lang": "en"}   # latest draft; the page fetches it when id changes
+README_PROMPT = """You are a technical writer who writes excellent README.md files for GitHub repositories.
+Write ONLY the README, in Markdown, in {language}. Base everything strictly on the project facts you are given;
+never invent features, commands, URLs, badges, screenshots or licenses that are not evident from them.
+Structure: "# Title", a one-line description, "## Features" (bullets), "## Tech stack", "## Getting started"
+(prerequisites, install, run: only commands that follow from the manifests/files shown), "## Project structure"
+(a short tree in a code block), and "## License" only if a license file is listed. {depth}
+Keep code, commands and file names in English. No text before or after the Markdown, and do not wrap the whole answer in a code fence."""
+README_BIN_EXT = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".webp", ".pdf", ".zip", ".gz", ".7z", ".exe", ".dll",
+                  ".so", ".class", ".jar", ".woff", ".woff2", ".ttf", ".mp3", ".mp4", ".mov", ".bin", ".lock", ".map"}
+README_SKIP = ("node_modules/", "dist/", "build/", "venv/", ".venv/", "__pycache__/", "vendor/", ".idea/", ".vscode/", "target/")
+
+
+def _head(root, rel, n):
+    try:
+        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+            return f.read(n).strip()
+    except OSError:
+        return ""
+
+
+def readme_context(root, budget):
+    """Compact facts about the repo (tree, stack, manifests, entry points) that fit a small model's context."""
+    small = model_size_b() <= 2
+    tracked = git(["ls-files"], root, check=False).stdout.splitlines()
+    if not tracked:
+        for dp, dn, fn in os.walk(root):
+            dn[:] = [d for d in dn if d not in (".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build")]
+            tracked += [os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/") for f in fn]
+            if len(tracked) > 2000:
+                break
+    files = [f for f in tracked if not f.startswith(README_SKIP)
+             and os.path.splitext(f)[1].lower() not in README_BIN_EXT]
+    ext = {}
+    for f in files:
+        e = os.path.splitext(f)[1].lower()
+        if e:
+            ext[e] = ext.get(e, 0) + 1
+    langs = ", ".join(f"{e} x{n}" for e, n in sorted(ext.items(), key=lambda x: -x[1])[:6])
+    tree = sorted(files, key=lambda f: (f.count("/"), f))[:50 if small else 110]
+    remote = re.sub(r"//[^@/]+@", "//", git(["remote", "get-url", "origin"], root, check=False).stdout.strip())
+    commits = git(["log", "-8", "--pretty=%s"], root, check=False).stdout.strip()
+    name = os.path.basename(root.rstrip("/\\"))
+    sections = [("Repository", f"name: {name}\nremote: {remote or '(none)'}\nmain file types: {langs or '(unknown)'}"),
+                ("File tree (tracked files)", "\n".join(tree))]
+    for rel, n in (("package.json", 1500), ("pyproject.toml", 1200), ("requirements.txt", 500), ("setup.py", 800),
+                   ("go.mod", 400), ("Cargo.toml", 800), ("composer.json", 900), ("pom.xml", 900),
+                   ("build.gradle", 700), ("build.gradle.kts", 700), ("pubspec.yaml", 700), ("Gemfile", 400),
+                   ("Dockerfile", 500), ("docker-compose.yml", 600), ("Makefile", 500)):
+        if rel in files:
+            sections.append((rel, _head(root, rel, n)))
+    entries = 0
+    for rel in ("main.py", "app.py", "manage.py", "index.js", "server.js", "app.js", "main.go", "src/main.rs",
+                "src/index.ts", "src/main.ts", "src/index.js", "main.ts", "index.php", "index.html"):
+        if rel in files and entries < 2:
+            sections.append((f"Entry file {rel} (start)", _head(root, rel, 1200)))
+            entries += 1
+    lic = next((f for f in files if f.lower() in ("license", "license.md", "license.txt", "copying")), None)
+    if lic:
+        sections.append(("License file", f"{lic}: " + (_head(root, lic, 120).splitlines() or [""])[0]))
+    if commits:
+        sections.append(("Recent commit subjects", commits))
+    old = next((f for f in files if f.lower() == "readme.md"), None)
+    if old:
+        sections.append(("Existing README (may be outdated; reuse what is still true)", _head(root, old, 1500)))
+    out, used = [], 0
+    for title, body in sections:
+        if not body:
+            continue
+        block = f"## {title}\n{body}"
+        if used + len(block) > budget:
+            block = block[:max(0, budget - used)]
+        if block.strip():
+            out.append(block)
+            used += len(block) + 1
+        if used >= budget:
+            break
+    return "\n\n".join(out), bool(old), name, tree
+
+
+def clean_markdown(raw):
+    t = (raw or "").strip()
+    m = re.match(r"^```(?:markdown|md)?\s*\n(.*)\n```\s*$", t, re.S)
+    if m:
+        t = m.group(1).strip()
+    if not t.startswith("#"):                       # drop chatter before the first heading
+        i = t.find("\n#")
+        if 0 <= i < 400:
+            t = t[i + 1:]
+    return t.strip() + "\n"
+
+
+def generate_readme(root, lang):
+    size = model_size_b()
+    budget = 3500 if size <= 2 else (6500 if size <= 4 else 10000)
+    facts, exists, name, tree = readme_context(root, budget)
+    depth = "Keep it short (about 40 lines)." if size <= 2 else "Be concise and professional."
+    system = README_PROMPT.format(language="Persian (Farsi)" if lang == "fa" else "English", depth=depth)
+    user = "Project facts:\n\n" + facts + "\n\nWrite the README.md now."
+    set_progress("هوش مصنوعی در حال نوشتن README", None, f"مدل {CFG['ai_model']}")
+    try:
+        text = clean_markdown(ask_ai(system, user, int(CFG["ai_context"]), json_mode=False,
+                                     max_out=900 if size <= 2 else (1400 if size <= 4 else 2200)))
+        if len(text) < 80:
+            raise RuntimeError("answer too short")
+    except (AIDown, AITimeout, RuntimeError, KeyError) as e:
+        log(f"README با هوش مصنوعی نشد ({e}). یک README ساده از ساختار پروژه می‌سازم.", "warn")
+        text = f"# {name}\n\n## Project structure\n\n```\n" + "\n".join(tree[:40]) + "\n```\n"
+    return text, exists
+
+
+def readme_gen_job(lang):
+    root = repo_path()
+    if not root or not os.path.isdir(os.path.join(root, ".git")):
+        raise RuntimeError("ریپو هنوز تنظیم نشده. از تب «راه‌اندازی» لینک ریپو را بده.")
+    text, exists = generate_readme(root, lang)
+    with S.lock:
+        README.update(id=README["id"] + 1, text=text, exists=exists, lang=lang)
+    OUTCOME["text"] = "README آماده است؛ پیش‌نمایش را ببین و ذخیره کن."
+    log("README ساخته شد؛ پیش‌نمایش را ببین و ذخیره کن.", "ok")
+
+
+def readme_save_job(text, commit):
+    root = repo_path()
+    if not root or not os.path.isdir(os.path.join(root, ".git")):
+        raise RuntimeError("ریپو هنوز تنظیم نشده. از تب «راه‌اندازی» لینک ریپو را بده.")
+    if commit:
+        sync_with_remote(root)                       # pull first so the new commit sits on top of the latest
+    path = os.path.join(root, "README.md")
+    existed = os.path.isfile(path)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text.rstrip() + "\n")
+    log("README.md در پوشه ریپو ذخیره شد ✔", "ok")
+    if not commit:
+        OUTCOME["text"] = "README.md در پوشه ریپو ذخیره شد."
+        return
+    git(["add", "README.md"], root)
+    if git(["diff", "--cached", "--quiet"], root, check=False).returncode == 0:
+        log("README نسبت به قبلی تغییری نکرده؛ کامیتی لازم نیست.", "ok")
+        OUTCOME["text"] = "README تغییری نکرده بود."
+        return
+    title = "docs: update README" if existed else "docs: add README"
+    git(["commit", "-F", "-"], root, input_text=f"{title}\n\n- Generated with DeepCommit\n")
+    last = git(["log", "-1", "--pretty=%h %s"], root).stdout.strip()
+    log("کامیت شد: \u2066" + last + "\u2069", "ok")
+    OUTCOME["text"] = "کامیت شد: " + last
+    if CFG["push"]:
+        push(root)
+        log("روی GitHub ارسال شد ✔", "ok")
+        OUTCOME["text"] += " — روی GitHub ارسال شد"
     record_history(root)
 
 
@@ -1594,6 +1777,22 @@ def handle_action(name, a):
             run_schedule(sc)
         save_config()
         return {"ok": True}
+    if name == "readme_generate":
+        if not repo_path():
+            return {"ok": False, "error": "ریپو هنوز تنظیم نشده. از تب «راه‌اندازی» لینک ریپو را بده."}
+        lang = "fa" if a.get("lang") == "fa" else "en"
+        enqueue({"type": "func", "label": "ساخت README", "func": lambda: readme_gen_job(lang)})
+        return {"ok": True, "message": "در صف قرار گرفت"}
+    if name == "readme_draft":
+        with S.lock:
+            return {"ok": True, **README}
+    if name == "readme_save":
+        text = str(a.get("text") or "").strip()
+        if len(text) < 20:
+            return {"ok": False, "error": "متن README خالی است."}
+        commit = bool(a.get("commit", True))
+        enqueue({"type": "func", "label": "ذخیره README", "func": lambda: readme_save_job(text, commit)})
+        return {"ok": True, "message": "در صف قرار گرفت"}
     if name == "list_repos":
         try:
             return list_account_repos(a.get("user", ""))
@@ -1658,6 +1857,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"app": APP_NAME})
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
+        if u.path == "/api/i18n":
+            return self._send(200, i18n_map())
         if u.path == "/api/state":
             LAST_UI_POLL[0] = time.time()
             since = int(urllib.parse.parse_qs(u.query).get("since", ["0"])[0])
@@ -1665,7 +1866,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {
                     "status": S.status, "current": S.current, "progress": S.progress,
                     "logs": [l for l in S.logs if l["id"] > since], "history": S.history,
-                    "review": S.review, "tasks": S.tasks, "queue": JOBS.qsize(),
+                    "review": S.review, "tasks": S.tasks, "queue": JOBS.qsize(), "readme_id": README["id"],
                     "watch": CFG.get("watch_inbox"), "inbox": inbox_path(),
                     "repo": repo_path(), "ignore": CFG["ignore"],
                     "accounts": [{k: x.get(k, "") for k in ("id", "label", "github_user", "git_name", "git_email")}
